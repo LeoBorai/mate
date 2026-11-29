@@ -20,7 +20,16 @@ tabbed TUI (the default) or as a plain, script-friendly stdout stream.
 
 ## Install
 
-From this repository:
+On Linux (glibc) or macOS, install the latest release to `~/.local/bin`:
+
+```sh
+curl --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/LeoBorai/mate/main/install.sh | sh
+```
+
+Set `MATE_VERSION` (a tag such as `v0.1.0`) or `MATE_INSTALL_DIR` to change what is installed
+and where. The download is verified against its published SHA-256.
+
+Or build from this repository:
 
 ```sh
 cargo install --path crates/mate-cli
