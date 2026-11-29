@@ -4,8 +4,12 @@
 //! that choice back to `mate-cli` (via [`PendingOnboarding::complete`]) to verify the token and
 //! spawn the sessions.
 //!
+//! The model step is searchable: typing narrows the list, so a model can be found without
+//! scrolling the whole catalog.
+//!
 //! The steps are strictly ordered: the model list depends on the backend, and a token is only
-//! asked for once both are chosen. `Esc` steps backward; on the first step it quits.
+//! asked for once both are chosen. `Esc` steps backward (on the model step it clears an active
+//! search first); on the first step it quits.
 //!
 //! The token is a plain in-memory `String`, held only by [`Onboarding`] and moved into the
 //! completion closure. It never reaches `Config`, `figment`, a file, or a log line: [`Onboarding`]
@@ -83,7 +87,10 @@ pub(crate) struct Submission {
 pub(crate) struct Onboarding {
     pub(crate) step: Step,
     pub(crate) backend_sel: usize,
+    /// Index into [`Self::model_rows`], i.e. into the filtered list.
     pub(crate) model_sel: usize,
+    /// What has been typed on the model step to narrow the list.
+    pub(crate) model_query: String,
     token: String,
     pub(crate) error: Option<String>,
     /// Set from submitting until the completion closure answers — the UI shows a "verifying"
@@ -97,6 +104,7 @@ impl fmt::Debug for Onboarding {
             .field("step", &self.step)
             .field("backend_sel", &self.backend_sel)
             .field("model_sel", &self.model_sel)
+            .field("model_query", &self.model_query)
             .field(
                 "token",
                 &format_args!("<redacted, {} chars>", self.token.chars().count()),
@@ -113,6 +121,7 @@ impl Onboarding {
             step: Step::Backend,
             backend_sel: 0,
             model_sel: 0,
+            model_query: String::new(),
             token: String::new(),
             error: None,
             verifying: false,
@@ -123,9 +132,20 @@ impl Onboarding {
         CatalogBackend::ALL[self.backend_sel]
     }
 
-    /// The model list the second step shows: the catalog filtered to the chosen backend.
+    /// The model list the second step shows: the catalog filtered to the chosen backend, then to
+    /// the entries matching the search. Every whitespace-separated term must appear in the
+    /// model's id or display name, ignoring case.
     pub(crate) fn model_rows(&self) -> Vec<&'static ModelEntry> {
-        model_catalog::models_for(self.backend()).collect()
+        let query = self.model_query.to_lowercase();
+        model_catalog::models_for(self.backend())
+            .filter(|model| {
+                let id = model.id.to_lowercase();
+                let name = model.display_name.to_lowercase();
+                query
+                    .split_whitespace()
+                    .all(|term| id.contains(term) || name.contains(term))
+            })
+            .collect()
     }
 
     pub(crate) fn selected_model(&self) -> Option<&'static ModelEntry> {
@@ -160,11 +180,11 @@ impl Onboarding {
         match key.code {
             KeyCode::Up => {
                 self.backend_sel = (self.backend_sel + n - 1) % n;
-                self.model_sel = 0;
+                self.reset_search();
             }
             KeyCode::Down => {
                 self.backend_sel = (self.backend_sel + 1) % n;
-                self.model_sel = 0;
+                self.reset_search();
             }
             KeyCode::Enter => self.step = Step::Model,
             KeyCode::Esc => return Outcome::Cancel,
@@ -179,10 +199,29 @@ impl Onboarding {
             KeyCode::Up if n > 0 => self.model_sel = (self.model_sel + n - 1) % n,
             KeyCode::Down if n > 0 => self.model_sel = (self.model_sel + 1) % n,
             KeyCode::Enter if n > 0 => self.step = Step::Token,
-            KeyCode::Esc => self.step = Step::Backend,
+            KeyCode::Esc if self.model_query.is_empty() => self.step = Step::Backend,
+            KeyCode::Esc => self.reset_search(),
+            KeyCode::Backspace => {
+                if self.model_query.pop().is_some() {
+                    self.model_sel = 0;
+                }
+            }
+            KeyCode::Char('u' | 'U') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                self.reset_search();
+            }
+            KeyCode::Char(c) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+                self.model_query.push(c);
+                self.model_sel = 0;
+            }
             _ => {}
         }
         Outcome::Continue
+    }
+
+    /// Clears the model search and moves the highlight back to the first row.
+    fn reset_search(&mut self) {
+        self.model_query.clear();
+        self.model_sel = 0;
     }
 
     fn on_token_key(&mut self, key: KeyEvent) -> Outcome {
@@ -405,11 +444,11 @@ mod tests {
     }
 
     #[test]
-    fn typed_characters_are_ignored_on_the_list_steps() {
+    fn text_typed_on_the_list_steps_never_reaches_the_token() {
         let mut onboarding = Onboarding::new();
         type_token(&mut onboarding, "abc");
         onboarding.on_key(key(KeyCode::Enter));
-        type_token(&mut onboarding, "def");
+        type_token(&mut onboarding, "a");
         onboarding.on_key(key(KeyCode::Enter));
 
         assert_eq!(
@@ -421,6 +460,91 @@ mod tests {
             onboarding.token_len(),
             0,
             "text typed before the token step is never captured"
+        );
+    }
+
+    #[test]
+    fn typing_on_the_model_step_searches_the_list() {
+        let mut onboarding = Onboarding::new();
+        onboarding.on_key(key(KeyCode::Enter));
+        let target = *onboarding
+            .model_rows()
+            .last()
+            .expect("the catalog lists Hugging Face models");
+
+        type_token(&mut onboarding, &target.id.to_uppercase());
+
+        assert!(
+            onboarding.model_rows().iter().any(|m| m.id == target.id),
+            "searching by id, in any case, keeps the matching model"
+        );
+        let needle = target.id.to_lowercase();
+        assert!(
+            onboarding.model_rows().iter().all(|m| {
+                m.id.to_lowercase().contains(&needle)
+                    || m.display_name.to_lowercase().contains(&needle)
+            }),
+            "models that don't match are filtered out"
+        );
+    }
+
+    #[test]
+    fn a_search_with_no_matches_cannot_be_confirmed() {
+        let mut onboarding = Onboarding::new();
+        onboarding.on_key(key(KeyCode::Enter));
+        type_token(&mut onboarding, "no-such-model-zzz");
+
+        onboarding.on_key(key(KeyCode::Enter));
+
+        assert!(
+            onboarding.model_rows().is_empty(),
+            "setup: nothing matches the search"
+        );
+        assert_eq!(
+            onboarding.step,
+            Step::Model,
+            "Enter can't pick a model from an empty list"
+        );
+    }
+
+    #[test]
+    fn esc_clears_the_search_before_stepping_back() {
+        let mut onboarding = Onboarding::new();
+        onboarding.on_key(key(KeyCode::Enter));
+        type_token(&mut onboarding, "qwen");
+
+        onboarding.on_key(key(KeyCode::Esc));
+        assert_eq!(
+            onboarding.model_query,
+            "",
+            "the first Esc clears the search"
+        );
+        assert_eq!(onboarding.step, Step::Model, "and stays on the model step");
+
+        onboarding.on_key(key(KeyCode::Esc));
+        assert_eq!(
+            onboarding.step,
+            Step::Backend,
+            "Esc with no search steps back"
+        );
+    }
+
+    #[test]
+    fn editing_the_search_resets_the_highlight() {
+        let mut onboarding = Onboarding::new();
+        onboarding.on_key(key(KeyCode::Enter));
+        onboarding.on_key(key(KeyCode::Down));
+
+        type_token(&mut onboarding, "q");
+        assert_eq!(onboarding.model_sel, 0, "typing highlights the first match");
+
+        onboarding.on_key(key(KeyCode::Down));
+        onboarding.on_key(key(KeyCode::Backspace));
+        assert_eq!(onboarding.model_sel, 0, "so does deleting a character");
+        assert_eq!(
+            onboarding.model_query,
+            "",
+            "Backspace removed the character"
         );
     }
 

@@ -627,7 +627,7 @@ pub(crate) fn render_onboarding(f: &mut Frame<'_>, onboarding: &Onboarding) {
     ];
     let hint = match onboarding.step {
         Step::Backend => "↑/↓ move · Enter select · Esc quit",
-        Step::Model => "↑/↓ move · Enter select · Esc back",
+        Step::Model => "type to search · ↑/↓ move · Enter select · Esc back",
         Step::Token if onboarding.verifying => "verifying token…",
         Step::Token => "Enter verify · Ctrl+U clear · Esc back",
     };
@@ -655,6 +655,15 @@ pub(crate) fn render_onboarding(f: &mut Frame<'_>, onboarding: &Onboarding) {
         }
         Step::Model => {
             let rows = onboarding.model_rows();
+            lines.push(Line::from(vec![
+                Span::raw(format!("search: {}", onboarding.model_query)),
+                Span::styled(" ", highlight),
+            ]));
+            // The search line takes one of the list's rows.
+            let list_rows = list_rows.saturating_sub(1).max(1);
+            if rows.is_empty() {
+                lines.push(Line::from(Span::styled("no matching models", dim)));
+            }
             let start = window_start(rows.len(), onboarding.model_sel, list_rows);
             for (i, model) in rows.iter().enumerate().skip(start).take(list_rows) {
                 let selected = i == onboarding.model_sel;
