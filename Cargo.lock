@@ -4677,7 +4677,7 @@ dependencies = [
 
 [[package]]
 name = "mate-cli"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -4702,7 +4702,7 @@ dependencies = [
 
 [[package]]
 name = "mate-core"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "async-trait",
  "fastrand",
@@ -4732,7 +4732,7 @@ dependencies = [
 
 [[package]]
 name = "mate-tool-agent"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "async-trait",
  "mate-tool-api",
@@ -4746,7 +4746,7 @@ dependencies = [
 
 [[package]]
 name = "mate-tool-api"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4764,7 +4764,7 @@ dependencies = [
 
 [[package]]
 name = "mate-tool-fs"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4783,7 +4783,7 @@ dependencies = [
 
 [[package]]
 name = "mate-tool-http"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "anyhow",
  "dashmap",
@@ -4806,7 +4806,7 @@ dependencies = [
 
 [[package]]
 name = "mate-tool-mcp"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "anyhow",
  "mate-tool-api",
@@ -4821,7 +4821,7 @@ dependencies = [
 
 [[package]]
 name = "mate-tool-skills"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "anyhow",
  "dunce",
@@ -4839,7 +4839,7 @@ dependencies = [
 
 [[package]]
 name = "mate-tui"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "crossterm",
  "dunce",
@@ -9299,7 +9299,7 @@ dependencies = [
 
 [[package]]
 name = "xtask-model-catalog"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "anyhow",
  "toml 1.1.4+spec-1.1.0",
